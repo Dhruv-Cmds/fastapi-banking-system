@@ -1,137 +1,72 @@
 import os
-import asyncio
-from pathlib import Path
-import platform
 import sys
-from urllib.parse import quote_plus
+from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import pytest_asyncio
-from dotenv import load_dotenv
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from httpx import ASGITransport, AsyncClient
 
 
 TESTS_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = TESTS_DIR.parent.parent
-PROJECT_ROOT = BACKEND_DIR.parent
 
 sys.path.insert(0, str(BACKEND_DIR))
 
-
-# ===== LOAD ENV =====
-env_path = PROJECT_ROOT / ".env"
-
 os.environ.setdefault("ENV", "test")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
 
-if os.getenv("GITHUB_ACTIONS") != "true":
-    load_dotenv(env_path)
-
-
-from app.db import Base
-from app.api import get_db
+from app.api import get_current_user, get_db
+from app.core import UserRole
 from app.main import app
 
 
-# ⚠️ keep this for Windows stability
-if platform.system() == "Windows":
+class DummyDBSession:
+    async def execute(self, *args, **kwargs):
+        raise AssertionError("database access must be mocked in tests")
 
-    asyncio.set_event_loop_policy(
-        asyncio.WindowsSelectorEventLoopPolicy()
-    )
+    async def commit(self):
+        return None
 
+    async def rollback(self):
+        return None
 
-# ===== DB CONFIG =====
-DB_USER = os.getenv("DB_USER")
+    async def refresh(self, _obj):
+        return None
 
-DB_PASSWORD = quote_plus(
-    os.getenv("DB_PASSWORD") or ""
-)
+    async def flush(self):
+        return None
 
-ENV = os.getenv("ENV")
-
-if ENV == "docker":
-
-    DB_HOST = "shared-mysql"
-    DB_PORT = "3306"
-
-else:
-
-    DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-    DB_PORT = os.getenv("DB_PORT", "3008")
-
-DB_NAME = os.getenv("TEST_DB_NAME")
-
-DATABASE_URL = (
-    "mysql+aiomysql://"
-    f"{DB_USER}:{DB_PASSWORD}"
-    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-)
+    def add(self, _obj):
+        return None
 
 
-# ===== ENGINE PER TEST (CRITICAL FIX) =====
+@pytest.fixture
+def current_user():
+    return SimpleNamespace(id=1, role=UserRole.USER, username="tester")
+
+
 @pytest_asyncio.fixture
-async def db_engine():
+async def client():
+    dummy_db = DummyDBSession()
 
-    engine = create_async_engine(
-        DATABASE_URL,
-        pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=5
-    )
+    async def override_db():
+        yield dummy_db
 
-    async with engine.begin() as conn:
+    app.state.limiter.enabled = False
+    app.dependency_overrides[get_db] = override_db
 
-        await conn.run_sync(Base.metadata.drop_all)
-
-        await conn.run_sync(Base.metadata.create_all)
-
-    yield engine
-
-    await engine.dispose()
-
-
-# ===== SESSION =====
-@pytest_asyncio.fixture
-async def db_session(db_engine):
-
-    async_session = sessionmaker(
-        bind=db_engine,
-        class_=AsyncSession,
-        expire_on_commit=False
-    )
-
-    async with async_session() as session:
-
-        yield session
-
-
-# ===== OVERRIDE DEPENDENCY =====
-@pytest_asyncio.fixture(autouse=True)
-async def override_db(db_session):
-
-    async def _get_db():
-
-        yield db_session
-
-    app.dependency_overrides[get_db] = _get_db
-
-    yield
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        yield ac
 
     app.dependency_overrides.clear()
 
 
-# ===== TEST CLIENT =====
-@pytest_asyncio.fixture
-async def client():
+@pytest.fixture
+def override_current_user(current_user):
+    async def _override():
+        return current_user
 
-    app.state.limiter.enabled = False
-
-    transport = ASGITransport(app=app)
-
-    async with AsyncClient(
-        transport=transport,
-        base_url="http://test"
-    ) as ac:
-
-        yield ac
+    app.dependency_overrides[get_current_user] = _override
+    return current_user

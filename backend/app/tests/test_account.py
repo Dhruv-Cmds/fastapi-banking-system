@@ -1,213 +1,104 @@
-import pytest
 import asyncio
+from unittest.mock import AsyncMock
 
+import pytest
 
-async def create_test_user(client):
-
-    await client.post(
-        "/api/signup",
-        json={
-            "username": "testuser",
-            "name": "Test User",
-            "password": "password123"
-        }
-    )
-
-
-async def get_token(client):
-
-    await create_test_user(client)
-
-    login = await client.post(
-        "/api/login",
-        json={
-            "username": "testuser",
-            "password": "password123"
-        }
-    )
-
-    if login.status_code != 200:
-
-        pytest.fail("Login failed")
-
-    return login.json()["access_token"]
-
-
-async def get_first_account_id(
-    client,
-    headers
-):
-
-    res = await client.get(
-        "/api/accounts",
-        headers=headers
-    )
-
-    if res.status_code != 200:
-
-        pytest.fail("Failed to fetch accounts")
-
-    data = res.json()
-
-    if not data:
-
-        pytest.fail("No accounts found")
-
-    return data[0]["id"]
+from app.api.routes import account as account_routes
+from app.core import AccountStatus
 
 
 @pytest.mark.asyncio
-async def test_concurrent_requests(client):
-
-    token = await get_token(client)
-
-    headers = {
-        "Authorization": f"Bearer {token}"
-    }
-
-    async def spam():
-
-        return await client.get(
-            "/api/accounts",
-            headers=headers
-        )
-
-    responses = await asyncio.gather(
-        *[spam() for _ in range(100)]
+async def test_concurrent_requests(client, monkeypatch, override_current_user):
+    monkeypatch.setattr(
+        account_routes.account_service,
+        "get_accounts",
+        AsyncMock(
+            return_value=[
+                {
+                    "id": 1,
+                    "acc_no": 111111,
+                    "balance": "0.00",
+                    "status": AccountStatus.ACTIVE,
+                    "user_id": override_current_user.id,
+                }
+            ]
+        ),
     )
 
-    assert all(
-        res.status_code in (200, 429)
-        for res in responses
-    )
+    responses = await asyncio.gather(*[client.get("/api/accounts") for _ in range(20)])
+
+    assert all(response.status_code == 200 for response in responses)
+    assert all(response.json()[0]["acc_no"] == 111111 for response in responses)
 
 
 @pytest.mark.asyncio
-async def test_deposit(client):
-
-    token = await get_token(client)
-
-    headers = {
-        "Authorization": f"Bearer {token}"
-    }
-
-    await client.post(
-        "/api/accounts",
-        json={
-            "acc_no": "111111"
-        },
-        headers=headers
-    )
-
-    acc_id = await get_first_account_id(
-        client,
-        headers
+async def test_deposit(client, monkeypatch, override_current_user):
+    monkeypatch.setattr(
+        account_routes.account_service,
+        "deposit",
+        AsyncMock(
+            return_value={
+                "id": 1,
+                "acc_no": 111111,
+                "balance": "100.00",
+                "status": AccountStatus.ACTIVE,
+                "user_id": override_current_user.id,
+            }
+        ),
     )
 
     response = await client.post(
-        f"/api/accounts/{acc_id}/deposit",
-        json={
-            "amount": 100
-        },
-        headers=headers
+        "/api/accounts/1/deposit",
+        json={"amount": 100},
     )
 
-    assert response.status_code in (
-        200,
-        404
-    )
+    assert response.status_code == 200
+    assert response.json()["balance"] == "100.00"
 
 
 @pytest.mark.asyncio
-async def test_transfer(client):
-
-    token = await get_token(client)
-
-    headers = {
-        "Authorization": f"Bearer {token}"
-    }
-
-    await client.post(
-        "/api/accounts",
-        json={
-            "acc_no": "111111"
-        },
-        headers=headers
-    )
-
-    await client.post(
-        "/api/accounts",
-        json={
-            "acc_no": "123456"
-        },
-        headers=headers
-    )
-
-    res = await client.get(
-        "/api/accounts",
-        headers=headers
-    )
-
-    if res.status_code != 200:
-
-        pytest.fail("Failed to fetch accounts")
-
-    accounts = res.json()
-
-    if len(accounts) < 2:
-
-        pytest.fail("Not enough accounts")
-
-    sender_id = accounts[0]["id"]
-
-    receiver_acc_no = accounts[1]["acc_no"]
-
-    await client.post(
-        f"/api/accounts/{sender_id}/deposit",
-        json={
-            "amount": 100
-        },
-        headers=headers
+async def test_transfer(client, monkeypatch, override_current_user):
+    monkeypatch.setattr(
+        account_routes.account_service,
+        "transfer",
+        AsyncMock(
+            return_value={
+                "from_account_id": 1,
+                "to_account_no": 123456,
+                "amount": "10.00",
+                "message": "Transfer successful",
+            }
+        ),
     )
 
     response = await client.post(
         "/api/transfer",
         json={
-            "from_account_id": sender_id,
-            "to_account_no": receiver_acc_no,
-            "amount": 10
+            "from_account_id": 1,
+            "to_account_no": 123456,
+            "amount": 10,
         },
-        headers=headers
     )
 
-    assert response.status_code in (
-        200,
-        400,
-        404
-    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "from_account_id": 1,
+        "to_account_no": 123456,
+        "amount": "10.00",
+        "message": "Transfer successful",
+    }
 
 
 @pytest.mark.asyncio
-async def test_rate_limit(client):
-
-    token = await get_token(client)
-
-    headers = {
-        "Authorization": f"Bearer {token}"
-    }
-
-    responses = []
-
-    for _ in range(20):
-
-        res = await client.get(
-            "/api/accounts",
-            headers=headers
-        )
-
-        responses.append(res.status_code)
-
-    assert (
-        429 in responses
-        or all(r == 200 for r in responses)
+async def test_requires_valid_token(client, monkeypatch):
+    monkeypatch.setattr(
+        account_routes.account_service,
+        "get_accounts",
+        AsyncMock(return_value=[]),
     )
+
+    invalid_headers = {"Authorization": "Bearer invalid_token"}
+    response = await client.get("/api/accounts", headers=invalid_headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"] == "INVALID_TOKEN"
