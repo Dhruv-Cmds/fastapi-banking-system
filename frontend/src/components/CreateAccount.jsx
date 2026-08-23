@@ -10,6 +10,7 @@ export default function CreateAccount({ onDone }) {
   const [form, setForm] = useState({
     account_number: "",
     account_type: "savings",
+    pin: "",
   });
 
   const [msg, setMsg] = useState(null);
@@ -31,6 +32,7 @@ export default function CreateAccount({ onDone }) {
       await createAccount({
         acc_no: Number(form.account_number),
         balance: 0,
+        pin: form.pin,
       });
 
       setMsg({
@@ -40,12 +42,15 @@ export default function CreateAccount({ onDone }) {
 
       onDone();
 
-    } 
-    
+    }
+
     catch (e) {
+      const detail = e.response?.data?.detail;
 
       setMsg({
-        text: e.response?.data?.detail || "Failed to create.",
+        text: Array.isArray(detail)
+          ? detail.map((x) => x.msg).join(", ")
+          : detail || "Failed to create.",
         type: "err",
       });
     }
@@ -89,6 +94,18 @@ export default function CreateAccount({ onDone }) {
 
         </select>
 
+      </div>
+
+      <div className="field">
+
+        <label>PIN</label>
+
+        <input
+          type="password"
+          placeholder="Enter PIN"
+          value={form.pin}
+          onChange={set("pin")}
+        />
       </div>
 
       <button
