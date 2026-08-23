@@ -12,9 +12,9 @@ DB_PASSWORD = quote_plus(
 )
 DB_NAME = os.getenv("DB_NAME")
 
-DB_HOST = os.getenv("DB_HOST", "mysql-shared")
+DB_HOST = os.getenv("DB_HOST", "shared-mysql")
 DB_PORT = os.getenv("DB_PORT", "3306")
-REDIS_HOST = os.getenv("REDIS_HOST", "redis-shared")
+REDIS_HOST = os.getenv("REDIS_HOST", "shared-redis")
 
 DATABASE_URL = (
     f"mysql+aiomysql://"
