@@ -194,6 +194,14 @@ class WithdrawLimitExceededError(BankingAPIException):
             status_code=status.HTTP_400_BAD_REQUEST
         )
 
+class InvalidPinError(BankingAPIException):
+    """Raised when entered pin is invalid"""
+    def __init__(self, message: str = "Invalid Pin"):
+        super().__init__(
+            error_code="INVALID_PIN",
+            message=message,
+            status_code=status.HTTP_404_NOT_FOUND
+        )
 
 class TransferLimitExceededError(BankingAPIException):
     """Raised when transfer amount exceeds limit"""

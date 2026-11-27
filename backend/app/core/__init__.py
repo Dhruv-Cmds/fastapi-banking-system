@@ -40,6 +40,7 @@ from .exceptions import (
     InsufficientFundsError,
     DepositLimitExceededError,
     WithdrawLimitExceededError,
+    InvalidPinError,
     TransferLimitExceededError,
     NonZeroBalanceError,
     DatabaseError,
