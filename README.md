@@ -40,15 +40,6 @@ The project includes a **React + Vite frontend dashboard** for testing and inter
 
 ---
 
-# Live Demo
-
-Frontend:
-
-```text
-https://bank.dhruvcore.com/
-```
----
-
 # Preview
 
 ![Login Preview](images/login.gif)
