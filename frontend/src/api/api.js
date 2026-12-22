@@ -1,45 +1,41 @@
 import axios from "axios";
 
-//  Base API instance
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
-  timeout: 10000, 
+  timeout: 10000,
 });
 
+API.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
-//  Attach JWT token automatically
-API.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("token");
+// Only a bad session signs the user out. A wrong password or account PIN also
+// returns 401 (INVALID_CREDENTIALS) and must stay on the current screen.
+const SESSION_ERRORS = ["TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND"];
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-
-//  Handle responses globally
 API.interceptors.response.use(
   (response) => response,
-
   (error) => {
-
-    //  If token expired or invalid → logout user
-    if (error.response && error.response.status === 401) {
-      console.warn("Unauthorized! Logging out...");
-
-      localStorage.removeItem("token");
-
-      //  redirect to login page (adjust path if needed)
-      window.location.href = "/login";
+    if (SESSION_ERRORS.includes(error.response?.data?.error)) {
+      window.dispatchEvent(new Event("session-expired"));
     }
-
     return Promise.reject(error);
   }
 );
+
+// Backend errors are { error, message }; validation errors are { detail: [...] }.
+export function errorMessage(error) {
+  if (!error.response) {
+    return "Can't reach the server. Check that the backend is running.";
+  }
+  const { message, detail } = error.response.data ?? {};
+  if (message) return message;
+  if (Array.isArray(detail)) {
+    return detail.map((d) => `${d.loc?.at(-1)}: ${d.msg}`).join(". ");
+  }
+  return detail || "Something went wrong. Please try again.";
+}
 
 export default API;

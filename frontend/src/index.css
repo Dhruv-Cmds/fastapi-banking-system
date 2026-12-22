@@ -1,40 +1,49 @@
-@import url('https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@400;500;700;800;900&family=JetBrains+Mono:wght@300;400;500&display=swap');
+@import "tailwindcss";
 
-*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-
+/* Monochrome tokens. The .dark class on <html> swaps them. */
 :root {
-  --bg: #060608;
-  --surface: #0e0e12;
-  --surface2: #141418;
-  --surface3: #1c1c22;
-  --border: rgba(255,255,255,0.06);
-  --border-hover: rgba(255,255,255,0.14);
-
-  /* accents */
-  --accent: #a78bfa;       /* soft violet */
-  --accent2: #7c3aed;
-  --green: #4ade80;
-  --green-dim: rgba(74,222,128,0.12);
-  --purple-dim: rgba(167,139,250,0.1);
-  --white: #f4f3f8;
-  --muted: #52525e;
-  --muted2: #3a3a44;
-
-  --radius: 18px;
-  --radius-sm: 12px;
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --ink: #0a0a0a;
+  --muted: #636363;
+  --line: #e4e4e4;
+  --control: #8a8a8a;
+  --hover: #f2f2f2;
+  color-scheme: light;
 }
 
-body {
-  background: var(--bg);
-  color: var(--white);
-  font-family: 'Cabinet Grotesk', sans-serif;
-  -webkit-font-smoothing: antialiased;
+.dark {
+  --canvas: #000000;
+  --surface: #0d0d0d;
+  --ink: #f5f5f5;
+  --muted: #a0a0a0;
+  --line: #262626;
+  --control: #6e6e6e;
+  --hover: #1a1a1a;
+  color-scheme: dark;
 }
 
-button { cursor: pointer; font-family: inherit; }
-input, select { font-family: 'JetBrains Mono', monospace; }
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-hover: var(--hover);
+}
 
-/* scrollbar */
-::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--muted2); border-radius: 4px; }
+@layer base {
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}

@@ -81,7 +81,7 @@ MySQL + Redis)
 | Cache            | Redis                   |
 | ORM              | SQLAlchemy 2.x Async    |
 | Async Driver     | aiomysql                |
-| Frontend         | React + Vite            |
+| Frontend         | React + Vite + Tailwind|
 | Authentication   | JWT                     |
 | Password Hashing | bcrypt + passlib        |
 | Authorization    | RBAC                    |
